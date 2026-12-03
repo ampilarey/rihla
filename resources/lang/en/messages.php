@@ -1123,6 +1123,8 @@ return [
     'More passengers' => 'More passengers',
     'Update' => 'Update',
     // Follow-ups, item 1: the customer's transfer slip.
+    'Speedboats and ferries between the islands, and cargo or charters on request.' => 'Speedboats and ferries between the islands, and cargo or charters on request.',
+    'Flights, hotels and visas for trips abroad, planned for you.' => 'Flights, hotels and visas for trips abroad, planned for you.',
     'Download tickets (PDF)' => 'Download tickets (PDF)',
     'Coming back?' => 'Coming back?',
     'No, one way' => 'No, one way',
