@@ -302,6 +302,9 @@ Route::prefix('{locale}')->where(['locale' => 'en|dv|ar'])->group(function () {
         // BookingFlowTest::test_no_checkout_url_carries_a_booking_identifier.
         Route::get('/boats/tickets/{key}', [BoatController::class, 'tickets'])
             ->where('key', '[A-Za-z0-9]{40}')->name('transport.tickets');
+        // Follow-ups, item 1: the customer's transfer slip, as a claim for Finance.
+        Route::post('/boats/tickets/{key}/slip', [BoatController::class, 'slip'])
+            ->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:public-form')->name('transport.tickets.slip');
 
         // Cargo and charters (T4): asked for, quoted, paid, delivered.
         Route::get('/boats/request', [TransportRequestController::class, 'create'])->name('transport.requests.create');
@@ -309,6 +312,8 @@ Route::prefix('{locale}')->where(['locale' => 'en|dv|ar'])->group(function () {
             ->middleware('throttle:public-form')->name('transport.requests.store');
         Route::get('/boats/requests/{key}', [TransportRequestController::class, 'show'])
             ->where('key', '[A-Za-z0-9]{40}')->name('transport.requests.show');
+        Route::post('/boats/requests/{key}/slip', [TransportRequestController::class, 'slip'])
+            ->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:public-form')->name('transport.requests.slip');
     });
 
     // Travel agency — docs/TRAVEL_AGENCY_PLAN.md (A1). Off is a 404; coming
@@ -319,6 +324,8 @@ Route::prefix('{locale}')->where(['locale' => 'en|dv|ar'])->group(function () {
             ->middleware('throttle:public-form')->name('travel.store');
         Route::get('/travel/requests/{key}', [TravelController::class, 'show'])
             ->where('key', '[A-Za-z0-9]{40}')->name('travel.requests.show');
+        Route::post('/travel/requests/{key}/slip', [TravelController::class, 'slip'])
+            ->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:public-form')->name('travel.requests.slip');
         Route::post('/travel/requests/{key}/accept', [TravelController::class, 'accept'])
             ->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:public-form')->name('travel.requests.accept');
         // A2: the issued ticket, voucher or visa, for whoever holds the key.

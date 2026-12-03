@@ -14,6 +14,13 @@
         <p dir="auto" class="mt-1 text-sm text-ink-muted">{{ __('messages.Keep this page: its address is how you follow your request.') }}</p>
     </header>
 
+    @if(session('status'))
+        <div role="status" dir="auto" class="card mb-6 border-s-4 border-s-success">{{ session('status') }}</div>
+    @endif
+    @if($errors->any())
+        <div role="alert" dir="auto" class="card mb-6 border-s-4 border-s-error">{{ $errors->first() }}</div>
+    @endif
+
     <section class="card mb-6" aria-labelledby="req-status-heading">
         <h2 id="req-status-heading" dir="auto" class="mb-3 text-lg font-bold text-ink">{{ __('messages.Where it is') }}</h2>
         <ol dir="auto" class="space-y-2 text-sm text-ink">
@@ -61,6 +68,7 @@
                     </div>
                 @endif
                 <p dir="auto" class="mt-3 text-sm text-ink-muted">{{ __('messages.Or pay in cash at our office. We move your request on as soon as the money arrives.') }}</p>
+                @include('partials.customer-slip', ['balance' => $made->owed(), 'action' => route('transport.requests.slip', ['key' => $made->status_key])])
             @endif
         </section>
     @endif

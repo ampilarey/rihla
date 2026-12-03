@@ -11,16 +11,8 @@
 import { execFileSync } from 'node:child_process';
 
 const ACCEPTED = {
-    // picomatch: ReDoS through single-branch repeated extglobs. Every
-    // published version is affected (4.0.7, the newest, included) and none
-    // is patched. It reaches this project only through Vite's and Tailwind
-    // 3's build tooling (vite, tinyglobby, fdir, chokidar, micromatch,
-    // vite-plugin-full-reload), which runs on a developer's machine or CI
-    // over patterns this repository writes, and never in a browser or on the
-    // server. npm's only "fix" is downgrading vite to 6. Remove this entry
-    // when a patched picomatch is published. Accepted by the owner,
-    // November 2026. (The braces entry it replaces is no longer reported.)
-    'GHSA-fc5q-39xc-vjpf': 'picomatch, via Vite and Tailwind build tooling only',
+    // Nothing accepted today. The picomatch entry (GHSA-fc5q-39xc-vjpf) was
+    // removed in December 2026, once npm stopped reporting it.
 };
 
 const FAILS_AT = new Set(['high', 'critical']);

@@ -17,6 +17,13 @@
         <p dir="auto" class="mt-1 text-sm text-ink-muted">{{ __('messages.Keep this page: its address is your key to these tickets.') }}</p>
     </header>
 
+    @if(session('status'))
+        <div role="status" dir="auto" class="card mb-6 border-s-4 border-s-success">{{ session('status') }}</div>
+    @endif
+    @if($errors->any())
+        <div role="alert" dir="auto" class="card mb-6 border-s-4 border-s-error">{{ $errors->first() }}</div>
+    @endif
+
     @if($booking->sailing->status === \Modules\Transport\Models\Sailing::CANCELLED)
         <div role="alert" dir="auto" class="card mb-6 border-s-4 border-s-error">
             <p class="font-bold text-ink">{{ __('messages.This sailing is cancelled.') }}</p>
@@ -38,7 +45,8 @@
             @endif
         </dl>
 
-        @if($booking->status === \Modules\Transport\Models\BoatBooking::HELD)
+        {{-- Held, or confirmed by staff before it was paid: either way money is owed. --}}
+        @if($booking->holdsSeats() && $booking->owed()->minor > 0)
             <p dir="auto" class="mt-4 font-medium text-ink">{{ __('messages.To pay now: :amount', ['amount' => $booking->owed()->format()]) }}</p>
             @if($transfer !== null)
                 <div dir="auto" class="mt-4 rounded-xl border border-gray-300 bg-cream p-4">
@@ -55,7 +63,10 @@
                     </dl>
                 </div>
             @endif
-            <p dir="auto" class="mt-3 text-sm text-ink-muted">{{ __('messages.Pay before the hold ends, or pay cash at our office; we confirm as soon as the money arrives. Message us with your reference if you need more time.') }}</p>
+            @if($booking->status === \Modules\Transport\Models\BoatBooking::HELD)
+                <p dir="auto" class="mt-3 text-sm text-ink-muted">{{ __('messages.Pay before the hold ends, or pay cash at our office; we confirm as soon as the money arrives. Message us with your reference if you need more time.') }}</p>
+            @endif
+            @include('partials.customer-slip', ['balance' => $booking->owed(), 'action' => route('transport.tickets.slip', ['key' => $booking->tickets_key])])
         @endif
     </section>
 

@@ -5,6 +5,7 @@ namespace Modules\Transport\Http\Controllers;
 use App\Exceptions\DeskRefusal;
 use App\Http\Controllers\Controller;
 use App\Models\Island;
+use App\Services\Payments\CustomerSlip;
 use App\Support\CompanyDetails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,7 +69,7 @@ class TransportRequestController extends Controller
         return redirect()->to(self::statusUrl($made));
     }
 
-    public function show(string $key): View
+    public function show(string $key, CustomerSlip $slips): View
     {
         $made = TransportRequest::query()->where('status_key', $key)->with(['origin', 'destination', 'events'])->firstOrFail();
         $bank = CompanyDetails::bank();
@@ -76,8 +77,28 @@ class TransportRequestController extends Controller
 
         return view('transport.request-status', [
             'made' => $made,
+            'canSendSlip' => self::takesMoney($made) && $slips->canTake($made->currency) && ! $slips->waiting($made),
+            'slipWaiting' => $slips->waiting($made),
             'transfer' => blank($account) ? null : ['bank' => $bank['bank'], 'account_name' => $bank['account_name'], 'account' => (string) $account],
         ]);
+    }
+
+    /** The asker's transfer slip, recorded as a claim for Finance (follow-ups, item 1). */
+    public function slip(Request $request, string $key, CustomerSlip $slips): RedirectResponse
+    {
+        $made = TransportRequest::query()->where('status_key', $key)->firstOrFail();
+        abort_unless(self::takesMoney($made) && $slips->canTake($made->currency), 404);
+
+        $slips->accept($request, $made, $made->owed(), 'Sent by the asker from their request page.');
+
+        return redirect()->to(self::statusUrl($made))
+            ->with('status', __('messages.Thank you — we have your slip. We will confirm once the money is in.'));
+    }
+
+    /** Quoted and not yet paid in full: the only time money is taken. */
+    private static function takesMoney(TransportRequest $made): bool
+    {
+        return $made->status === TransportRequest::QUOTED && $made->owed()->minor > 0;
     }
 
     public static function statusUrl(TransportRequest $made): string
