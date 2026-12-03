@@ -62,6 +62,7 @@ use Modules\Transport\Models\BoatBooking;
 use Modules\Transport\Models\BoatRoute;
 use Modules\Transport\Models\BoatTicket;
 use Modules\Transport\Models\OperatorMembership;
+use Modules\Transport\Models\OperatorPayout;
 use Modules\Transport\Models\OperatorStatement;
 use Modules\Transport\Models\Sailing;
 use Modules\Transport\Models\TransportRequest;
@@ -273,6 +274,7 @@ class ModulesServiceProvider extends ServiceProvider
         TransportRequestEvent::class,
         OperatorMembership::class,
         OperatorStatement::class,
+        OperatorPayout::class,
         TravelRequest::class,
         TravelQuoteOption::class,
         TravelRequestEvent::class,

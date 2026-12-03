@@ -5,12 +5,14 @@ namespace Modules\Transport\Services;
 use App\Exceptions\DeskRefusal;
 use App\Models\Partner;
 use App\Models\User;
+use App\Support\Money;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as PdfDocument;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Transport\Models\BoatBooking;
+use Modules\Transport\Models\OperatorPayout;
 use Modules\Transport\Models\OperatorStatement;
 use Modules\Umrah\Services\Invoices\Documents;
 use Modules\Umrah\Services\Operations\ListDocument;
@@ -111,6 +113,59 @@ final class OperatorStatements
         });
     }
 
+    /**
+     * Record a transfer Rihla has already made against a statement —
+     * follow-ups plan, item 4, as `Payouts::record()` is for hosts. Refused
+     * rather than recorded when it would not be true: another currency,
+     * nothing, a day that has not come, or more than the statement owes.
+     * Under a lock on the statement, so two people recording the same
+     * transfer at once cannot both succeed and overpay.
+     */
+    public function recordPayout(OperatorStatement $statement, Money $amount, CarbonImmutable $paidOn, string $reference, ?User $by = null): OperatorPayout
+    {
+        return DB::transaction(function () use ($statement, $amount, $paidOn, $reference, $by): OperatorPayout {
+            $statement = OperatorStatement::query()->lockForUpdate()->findOrFail($statement->getKey());
+
+            if ($amount->currency !== $statement->currency) {
+                throw new DeskRefusal('This statement is in '.$statement->currency.'; a payout against it is too.');
+            }
+
+            if ($amount->minor < 1) {
+                throw new DeskRefusal('A payout is more than nothing.');
+            }
+
+            if ($paidOn->startOfDay()->isAfter(now()->startOfDay())) {
+                throw new DeskRefusal('Record a transfer once it has been made, not before.');
+            }
+
+            $owed = $statement->outstanding();
+
+            if ($amount->minor > $owed->minor) {
+                throw new DeskRefusal($owed->minor > 0
+                    ? 'Only '.$owed->format().' is still owed on this statement.'
+                    : 'Nothing is owed on this statement.');
+            }
+
+            $reference = trim($reference);
+
+            if ($reference === '') {
+                throw new DeskRefusal('Give the bank\'s reference for the transfer.');
+            }
+
+            $payout = new OperatorPayout;
+            $payout->forceFill([
+                'operator_statement_id' => $statement->getKey(),
+                'amount_minor' => $amount->minor,
+                'currency' => $amount->currency,
+                'paid_on' => $paidOn->toDateString(),
+                'reference' => mb_substr($reference, 0, 100),
+                'recorded_by' => $by?->getKey(),
+            ])->save();
+
+            return $payout;
+        });
+    }
+
     /** The statement and every seat behind it, as a PDF. */
     public function pdf(OperatorStatement $statement): PdfDocument
     {
@@ -144,10 +199,31 @@ final class OperatorStatements
                     .'. Payable to you: '.$statement->money($statement->payable_minor)->format().'.',
                 'Seats you sold yourself: '.$statement->desk_count.', worth '.$statement->money($statement->desk_total_minor)->format().'. That money is yours and is not part of this statement.',
                 'Only confirmed bookings on sailings that left in the month count, and only money that arrived.',
+                ...self::payoutNotes($statement),
             ],
             filename: $statement->reference,
         );
 
         return Pdf::loadView('pdf.list', ['list' => $list, 'issuer' => $this->documents->issuer()])->setPaper('a4', 'landscape');
+    }
+
+    /**
+     * What Rihla has transferred against the statement, for its PDF.
+     *
+     * @return list<string>
+     */
+    private static function payoutNotes(OperatorStatement $statement): array
+    {
+        $payouts = $statement->payouts()->orderBy('paid_on')->orderBy('id')->get();
+
+        if ($payouts->isEmpty()) {
+            return ['Paid to you so far: nothing. Outstanding: '.$statement->outstanding()->format().'.'];
+        }
+
+        $notes = $payouts->map(fn (OperatorPayout $payout): string => 'Paid to you on '.$payout->paid_on->format('j M Y').': '
+            .$payout->amount()->format().', bank reference '.$payout->reference.'.')->all();
+        $notes[] = 'Paid so far: '.$statement->paid()->format().'. Outstanding: '.$statement->outstanding()->format().'.';
+
+        return array_values($notes);
     }
 }

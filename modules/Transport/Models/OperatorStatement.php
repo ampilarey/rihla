@@ -6,6 +6,7 @@ use App\Models\Partner;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -45,6 +46,36 @@ class OperatorStatement extends Model
     public function operator(): BelongsTo
     {
         return $this->belongsTo(Partner::class, 'partner_id');
+    }
+
+    /** @return HasMany<OperatorPayout, $this> */
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(OperatorPayout::class);
+    }
+
+    /** What Rihla has transferred against this statement so far. */
+    public function paid(): Money
+    {
+        return $this->money((int) $this->payouts()->sum('amount_minor'));
+    }
+
+    /** What Rihla still owes on it, never below zero. */
+    public function outstanding(): Money
+    {
+        return $this->money(max(0, $this->payable_minor - $this->paid()->minor));
+    }
+
+    /** unpaid, part paid or paid — nothing payable reads as paid. */
+    public function payState(): string
+    {
+        $paid = $this->paid()->minor;
+
+        return match (true) {
+            $paid >= $this->payable_minor => 'paid',
+            $paid > 0 => 'part paid',
+            default => 'unpaid',
+        };
     }
 
     public function money(int $minor): Money

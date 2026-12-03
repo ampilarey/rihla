@@ -2,9 +2,15 @@
 
 namespace Modules\Transport\Filament\Resources\OperatorStatements;
 
+use App\Exceptions\DeskRefusal;
 use App\Filament\Concerns\AuthorizesThroughCanMethods;
+use App\Support\Money;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -96,9 +102,21 @@ class OperatorStatementResource extends Resource
                     ->state(fn (OperatorStatement $record): string => $record->money($record->payable_minor)->format()),
                 TextColumn::make('desk_count')->label('Sold at their desk')->alignEnd()
                     ->description(fn (OperatorStatement $record): string => $record->money($record->desk_total_minor)->format()),
+                TextColumn::make('paid')->label('Paid')->alignEnd()
+                    ->state(fn (OperatorStatement $record): string => $record->paid()->format().' of '.$record->money($record->payable_minor)->format())
+                    ->description(fn (OperatorStatement $record): ?string => $record->outstanding()->minor > 0 ? 'Outstanding '.$record->outstanding()->format() : null),
+                TextColumn::make('pay_state')->label('State')->badge()
+                    ->state(fn (OperatorStatement $record): string => $record->payState())
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state))
+                    ->color(fn (string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'part paid' => 'warning',
+                        default => 'danger',
+                    }),
             ])
             ->defaultSort('period_start', 'desc')
             ->recordActions([
+                self::recordPayout(),
                 Action::make('pdf')
                     ->label('PDF')
                     ->icon('heroicon-o-arrow-down-tray')
@@ -111,6 +129,50 @@ class OperatorStatementResource extends Resource
             ])
             ->emptyStateHeading('No statements yet')
             ->emptyStateDescription('A month\'s statements are issued once it is over.');
+    }
+
+    /**
+     * Rihla's staff record a transfer they have already made — follow-ups
+     * plan, item 4. Never inside an operator's panel: the operator's owner
+     * reads the Paid column and the state, and records nothing.
+     */
+    private static function recordPayout(): Action
+    {
+        return Action::make('recordPayout')
+            ->label('Record payout')
+            ->icon('heroicon-o-banknotes')
+            ->visible(fn (OperatorStatement $record): bool => ! OperatorContext::inPanel()
+                && auth()->user()?->can('transport.manage') === true
+                && $record->outstanding()->minor > 0)
+            ->modalDescription(fn (OperatorStatement $record): string => 'Record a transfer already made to '.($record->operator->name ?? 'the operator')
+                .'. Outstanding: '.$record->outstanding()->format().'.')
+            ->schema(fn (OperatorStatement $record): array => [
+                TextInput::make('amount')
+                    ->label('Amount sent ('.$record->currency.')')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->required()
+                    ->default(fn (): int => intdiv($record->outstanding()->minor, 100)),
+                DatePicker::make('paid_on')->label('Sent on')->required()->default(now())->maxDate(now()),
+                TextInput::make('reference')->label('Bank reference')->required()->maxLength(100),
+            ])
+            ->action(function (OperatorStatement $record, array $data, Action $action): void {
+                try {
+                    app(OperatorStatements::class)->recordPayout(
+                        $record,
+                        Money::ofMajor((int) $data['amount'], $record->currency),
+                        CarbonImmutable::parse($data['paid_on']),
+                        (string) $data['reference'],
+                        auth()->user(),
+                    );
+                } catch (DeskRefusal $refusal) {
+                    Notification::make()->danger()->title($refusal->getMessage())->send();
+                    $action->halt();
+                }
+
+                Notification::make()->success()->title('Payout recorded')->send();
+            });
     }
 
     public static function getPages(): array
