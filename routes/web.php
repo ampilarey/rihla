@@ -302,6 +302,9 @@ Route::prefix('{locale}')->where(['locale' => 'en|dv|ar'])->group(function () {
         // BookingFlowTest::test_no_checkout_url_carries_a_booking_identifier.
         Route::get('/boats/tickets/{key}', [BoatController::class, 'tickets'])
             ->where('key', '[A-Za-z0-9]{40}')->name('transport.tickets');
+        // Follow-ups, item 7: the tickets as a PDF, while the booking holds seats.
+        Route::get('/boats/tickets/{key}/pdf', [BoatController::class, 'pdf'])
+            ->where('key', '[A-Za-z0-9]{40}')->name('transport.tickets.pdf');
         // Follow-ups, item 1: the customer's transfer slip, as a claim for Finance.
         Route::post('/boats/tickets/{key}/slip', [BoatController::class, 'slip'])
             ->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:public-form')->name('transport.tickets.slip');
