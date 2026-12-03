@@ -1122,4 +1122,6 @@ return [
     'Approved' => 'Approved',
     'More passengers' => 'More passengers',
     'Update' => 'Update',
+    // Follow-ups, item 1: the customer's transfer slip.
+    'We have your slip. We will confirm once the money is in.' => 'We have your slip. We will confirm once the money is in.',
 ];

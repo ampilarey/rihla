@@ -5,6 +5,7 @@ namespace Modules\Transport\Http\Controllers;
 use App\Exceptions\DeskRefusal;
 use App\Http\Controllers\Controller;
 use App\Models\Island;
+use App\Services\Payments\CustomerSlip;
 use App\Support\CompanyDetails;
 use App\Support\Services;
 use Carbon\CarbonImmutable;
@@ -101,7 +102,7 @@ class BoatController extends Controller
         return redirect()->to(self::ticketUrl($booking));
     }
 
-    public function tickets(string $key): View
+    public function tickets(string $key, CustomerSlip $slips): View
     {
         $booking = BoatBooking::query()->where('tickets_key', $key)->firstOrFail();
         $booking->load(['sailing.route.origin', 'sailing.route.destination', 'sailing.vessel', 'tickets']);
@@ -110,7 +111,27 @@ class BoatController extends Controller
             'booking' => $booking,
             'qr' => $booking->tickets->mapWithKeys(fn ($ticket) => [$ticket->id => $this->qr($ticket->token)]),
             'transfer' => $this->transfer($booking),
+            'canSendSlip' => self::takesMoney($booking) && $slips->canTake($booking->currency) && ! $slips->waiting($booking),
+            'slipWaiting' => $slips->waiting($booking),
         ]);
+    }
+
+    /** The booker's transfer slip, recorded as a claim for Finance (follow-ups, item 1). */
+    public function slip(Request $request, string $key, CustomerSlip $slips): RedirectResponse
+    {
+        $booking = BoatBooking::query()->where('tickets_key', $key)->firstOrFail();
+        abort_unless(self::takesMoney($booking) && $slips->canTake($booking->currency), 404);
+
+        $slips->accept($request, $booking, $booking->owed(), 'Sent by the booker from their tickets page.');
+
+        return redirect()->to(self::ticketUrl($booking))
+            ->with('status', __('messages.Thank you — we have your slip. We will confirm once the money is in.'));
+    }
+
+    /** Holding seats and not yet paid in full: the only time money is taken. */
+    private static function takesMoney(BoatBooking $booking): bool
+    {
+        return $booking->holdsSeats() && $booking->owed()->minor > 0;
     }
 
     /** The booker's key to their tickets: a random link, nothing to sign in to. */

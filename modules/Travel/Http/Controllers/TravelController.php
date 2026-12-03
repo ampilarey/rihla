@@ -4,6 +4,7 @@ namespace Modules\Travel\Http\Controllers;
 
 use App\Exceptions\DeskRefusal;
 use App\Http\Controllers\Controller;
+use App\Services\Payments\CustomerSlip;
 use App\Support\CompanyDetails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -81,7 +82,7 @@ class TravelController extends Controller
         return redirect()->to(self::statusUrl($made));
     }
 
-    public function show(string $key): View
+    public function show(string $key, CustomerSlip $slips): View
     {
         $made = $this->find($key);
         $made->load(['options', 'events', 'acceptedOption', 'documents', 'visaApplications.product']);
@@ -90,6 +91,8 @@ class TravelController extends Controller
 
         return view('travel.request', [
             'made' => $made,
+            'canSendSlip' => self::takesMoney($made) && $slips->canTake($made->currency) && ! $slips->waiting($made),
+            'slipWaiting' => $slips->waiting($made),
             'transfer' => blank($account) ? null : ['bank' => $bank['bank'], 'account_name' => $bank['account_name'], 'account' => (string) $account],
         ]);
     }
@@ -148,6 +151,24 @@ class TravelController extends Controller
             'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $download['name'], 'document'),
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /** The customer's transfer slip, recorded as a claim for Finance (follow-ups, item 1). */
+    public function slip(Request $request, string $key, CustomerSlip $slips): RedirectResponse
+    {
+        $made = $this->find($key);
+        abort_unless(self::takesMoney($made) && $slips->canTake($made->currency), 404);
+
+        $slips->accept($request, $made, $made->owed(), 'Sent by the customer from their trip page.');
+
+        return redirect()->to(self::statusUrl($made))
+            ->with('status', __('messages.Thank you — we have your slip. We will confirm once the money is in.'));
+    }
+
+    /** An option chosen and not yet paid in full: the only time money is taken. */
+    private static function takesMoney(TravelRequest $made): bool
+    {
+        return $made->status === TravelRequest::ACCEPTED && $made->owed()->minor > 0;
     }
 
     public static function statusUrl(TravelRequest $made): string

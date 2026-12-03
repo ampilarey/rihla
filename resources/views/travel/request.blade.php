@@ -88,6 +88,7 @@
                     </div>
                 @endif
                 <p dir="auto" class="mt-3 text-sm text-ink-muted">{{ __('messages.Or pay in cash at our office. We book as soon as the money arrives.') }}</p>
+                @include('partials.customer-slip', ['balance' => $made->owed(), 'action' => route('travel.requests.slip', ['key' => $made->status_key])])
             @elseif($made->status === $T::PAID)
                 <p dir="auto" class="mt-4 font-medium text-ink">{{ __('messages.Paid. We are booking it and will send your tickets here.') }}</p>
             @elseif($made->status === $T::ISSUED)
