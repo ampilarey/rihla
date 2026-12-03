@@ -119,7 +119,7 @@ final class TransportDesk
     public function returnsFor(Sailing $outbound, int $seats = 1): Collection
     {
         return $this->reverseOf($outbound)
-            ->whereRaw('seats_total - seats_taken >= ?', [max(1, $seats)])
+            ->whereRaw('seats_total >= seats_taken + ?', [max(1, $seats)])
             ->with(['route.origin', 'route.destination', 'vessel'])
             ->orderBy('departs_at')
             ->limit(60)

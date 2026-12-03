@@ -101,6 +101,22 @@ class ReturnTripTest extends TestCase
             ->assertDontSee('value="'.$theirs->id.'"', false);
     }
 
+    /**
+     * "Seats on sale" can be edited below what is already taken. The columns
+     * are unsigned, and MySQL refuses a negative unsigned subtraction
+     * outright, so the room filter must never subtract: before this test the
+     * booking page of every sailing with such a boat back answered 500 on
+     * MySQL, and SQLite could not see it.
+     */
+    public function test_an_overbooked_boat_back_is_left_out_without_breaking_the_page(): void
+    {
+        $overbooked = $this->sailing($this->back, 3, 2);
+        $overbooked->forceFill(['seats_taken' => 3])->save();
+
+        $this->assertSame([], app(TransportDesk::class)->returnsFor($this->outbound)->pluck('id')->all());
+        $this->get('/en/boats/sailings/'.$this->outbound->id.'/book')->assertOk()->assertDontSee('Coming back?');
+    }
+
     public function test_with_no_boat_back_the_select_is_not_shown(): void
     {
         $this->get('/en/boats/sailings/'.$this->outbound->id.'/book')->assertOk()
