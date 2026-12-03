@@ -70,18 +70,34 @@
         @endif
     </section>
 
-    @if(in_array($booking->status, \Modules\Transport\Models\BoatBooking::HOLDS_SEATS, true))
-        <ul class="grid gap-4 sm:grid-cols-2">
-            @foreach($booking->tickets as $ticket)
-                <li class="card text-center">
-                    <p dir="auto" class="font-bold text-ink">{{ $ticket->full_name }}</p>
-                    <p dir="auto" class="mb-3 text-sm text-ink-muted">{{ $ticket->is_child ? __('messages.Child') : __('messages.Adult') }}@if($ticket->boarded_at) · {{ __('messages.On board :time', ['time' => $ticket->boarded_at->format('H:i')]) }}@endif</p>
-                    <img src="{{ $qr[$ticket->id] }}" alt="{{ __('messages.Boarding code for :name', ['name' => $ticket->full_name]) }}" width="240" height="240" class="mx-auto">
-                </li>
-            @endforeach
-        </ul>
-    @else
-        <p dir="auto" class="card text-brand-body">{{ __('messages.This booking no longer holds seats, so its tickets are not valid.') }}</p>
+    @include('transport._leg-tickets', ['leg' => $booking])
+
+    {{-- The other half of a return trip (follow-ups plan, item 6): either key opens both legs. It is paid on its own page, so its form is not repeated here. --}}
+    @if($linked)
+        @php($comingBack = $linked->sailing->departs_at->gt($booking->sailing->departs_at))
+        <section class="mt-8" aria-labelledby="boat-linked-heading">
+            <h2 id="boat-linked-heading" dir="auto" class="section-title text-start text-xl">{{ $comingBack ? __('messages.Coming back') : __('messages.Going out') }}</h2>
+            <p dir="auto" class="mb-4 text-brand-body">
+                {{ $linked->sailing->route->label() }} · {{ $linked->sailing->departs_at->isoFormat('dddd D MMMM YYYY, HH:mm') }}
+            </p>
+            @if($linked->sailing->status === \Modules\Transport\Models\Sailing::CANCELLED)
+                <p role="alert" dir="auto" class="card mb-4 border-s-4 border-s-error font-bold text-ink">{{ __('messages.This sailing is cancelled.') }}</p>
+            @endif
+            <div class="card mb-4">
+                <dl dir="auto" class="space-y-2 text-sm text-ink">
+                    <div class="flex justify-between gap-4"><dt class="text-ink-muted">{{ __('messages.Reference') }}</dt><dd class="text-end font-medium" dir="ltr">{{ $linked->reference }}</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-ink-muted">{{ __('messages.Status') }}</dt><dd class="text-end font-medium">{{ __('messages.'.\Modules\Transport\Models\BoatBooking::STATUSES[$linked->status]) }}</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-ink-muted">{{ __('messages.Total') }}</dt><dd class="text-end">{{ $linked->total()->format() }}</dd></div>
+                </dl>
+                @if($linked->holdsSeats() && $linked->owed()->minor > 0)
+                    <p dir="auto" class="mt-3 text-sm text-ink">
+                        {{ __('messages.To pay now: :amount', ['amount' => $linked->owed()->format()]) }} ·
+                        <a href="{{ \Modules\Transport\Http\Controllers\BoatController::ticketUrl($linked) }}" class="font-medium text-wine-700 underline hover:no-underline">{{ __('messages.Pay for this sailing') }}</a>
+                    </p>
+                @endif
+            </div>
+            @include('transport._leg-tickets', ['leg' => $linked])
+        </section>
     @endif
 </div>
 @endsection

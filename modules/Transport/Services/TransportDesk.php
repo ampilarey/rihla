@@ -7,6 +7,8 @@ use App\Models\Customer;
 use App\Models\Notice;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Telegram\Services\Notifier;
@@ -102,6 +104,112 @@ final class TransportDesk
             $sailing->setRawAttributes($locked->getAttributes(), sync: true);
 
             return $booking;
+        });
+    }
+
+    /**
+     * Sailings that can bring this party back: on sale, the reverse route
+     * (origin and destination swapped) of the same operator, leaving after
+     * this sailing and within 30 days of it, with room for them. Follow-ups
+     * plan, item 6. A read for the form; `bookReturn()` checks again under
+     * the locks.
+     *
+     * @return Collection<int, Sailing>
+     */
+    public function returnsFor(Sailing $outbound, int $seats = 1): Collection
+    {
+        return $this->reverseOf($outbound)
+            ->whereRaw('seats_total - seats_taken >= ?', [max(1, $seats)])
+            ->with(['route.origin', 'route.destination', 'vessel'])
+            ->orderBy('departs_at')
+            ->limit(60)
+            ->get();
+    }
+
+    /**
+     * On-sale sailings on the same operator's reverse route, leaving after
+     * the outbound and within 30 days of it. Room is not this query's
+     * business: `book()` refuses a full sailing in its own words.
+     *
+     * @return Builder<Sailing>
+     */
+    private function reverseOf(Sailing $outbound): Builder
+    {
+        /** @var BoatRoute $route */
+        $route = $outbound->route()->firstOrFail();
+
+        return Sailing::query()
+            ->onSale()
+            ->whereHas('route', fn ($q) => $q
+                ->where('is_active', true)
+                ->where('partner_id', $route->partner_id)
+                ->where('origin_island_id', $route->destination_island_id)
+                ->where('destination_island_id', $route->origin_island_id))
+            ->where('departs_at', '>', $outbound->departs_at)
+            ->where('departs_at', '<=', $outbound->departs_at->copy()->addDays(30));
+    }
+
+    /**
+     * An outbound and a return booked together, or neither — follow-ups
+     * plan, item 6. Two ordinary bookings, priced as two, each pointing at
+     * the other; from then on each is paid, confirmed, cancelled and
+     * boarded on its own.
+     *
+     * Both sailing rows are locked in ascending id order before anything
+     * is read, whichever is the outbound: two people booking the same pair
+     * the other way round then queue on the same first row rather than
+     * each holding one and waiting for the other. A full return throws
+     * inside the one transaction, so the outbound's seats are never taken.
+     *
+     * @param  list<array{full_name: string, is_child?: bool}>  $passengers
+     * @return array{0: BoatBooking, 1: BoatBooking}
+     */
+    public function bookReturn(Sailing $outbound, Sailing $return, array $passengers, string $contactName, string $contactPhone, ?Customer $customer = null, ?User $by = null, ?CarbonInterface $heldUntil = null, ?string $contactEmail = null): array
+    {
+        if ($outbound->is($return)) {
+            throw new DeskRefusal('Choose a different sailing to come back on.');
+        }
+
+        // `book()` syncs each sailing it touches with its locked row; if the
+        // return then refuses, the transaction undoes the outbound in the
+        // database and this puts the caller's objects back to match.
+        $snapshots = [$outbound->getAttributes(), $return->getAttributes()];
+
+        try {
+            return $this->bookBoth($outbound, $return, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil, $contactEmail);
+        } catch (\Throwable $e) {
+            $outbound->setRawAttributes($snapshots[0], sync: true);
+            $return->setRawAttributes($snapshots[1], sync: true);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  list<array{full_name: string, is_child?: bool}>  $passengers
+     * @return array{0: BoatBooking, 1: BoatBooking}
+     */
+    private function bookBoth(Sailing $outbound, Sailing $return, array $passengers, string $contactName, string $contactPhone, ?Customer $customer, ?User $by, ?CarbonInterface $heldUntil, ?string $contactEmail): array
+    {
+        return DB::transaction(function () use ($outbound, $return, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil, $contactEmail): array {
+            $ids = [(int) $outbound->getKey(), (int) $return->getKey()];
+            sort($ids);
+
+            foreach ($ids as $id) {
+                Sailing::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            }
+
+            if (! $this->reverseOf($outbound)->whereKey($return->getKey())->exists()) {
+                throw new DeskRefusal('That sailing does not bring you back on this route.');
+            }
+
+            $there = $this->book($outbound, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil, $contactEmail);
+            $back = $this->book($return, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil, $contactEmail);
+
+            $there->forceFill(['linked_booking_id' => $back->getKey()])->save();
+            $back->forceFill(['linked_booking_id' => $there->getKey()])->save();
+
+            return [$there, $back];
         });
     }
 

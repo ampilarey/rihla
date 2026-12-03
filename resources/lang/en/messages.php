@@ -1123,6 +1123,13 @@ return [
     'More passengers' => 'More passengers',
     'Update' => 'Update',
     // Follow-ups, item 1: the customer's transfer slip.
+    'Coming back?' => 'Coming back?',
+    'No, one way' => 'No, one way',
+    'The same passengers, on a boat back to :island. Both are held together, or neither.' => 'The same passengers, on a boat back to :island. Both are held together, or neither.',
+    'That return sailing is no longer on sale.' => 'That return sailing is no longer on sale.',
+    'Coming back' => 'Coming back',
+    'Going out' => 'Going out',
+    'Pay for this sailing' => 'Pay for this sailing',
     'We have your slip. We will confirm once the money is in.' => 'We have your slip. We will confirm once the money is in.',
     // Follow-ups, item 2.
     'We e-mail you if anything changes, as well as messaging your phone.' => 'We e-mail you if anything changes, as well as messaging your phone.',
