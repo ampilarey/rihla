@@ -9,10 +9,6 @@ use App\Services\Payments\CustomerSlip;
 use App\Support\CompanyDetails;
 use App\Support\Services;
 use Carbon\CarbonImmutable;
-use chillerlan\QRCode\Common\EccLevel;
-use chillerlan\QRCode\Output\QROutputInterface;
-use chillerlan\QRCode\QRCode;
-use chillerlan\QRCode\QROptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -21,7 +17,10 @@ use Modules\Telegram\Services\Notifier;
 use Modules\Transport\Models\BoatBooking;
 use Modules\Transport\Models\BoatRoute;
 use Modules\Transport\Models\Sailing;
+use Modules\Transport\Services\BoatTicketPdf;
 use Modules\Transport\Services\TransportDesk;
+use Modules\Transport\Support\TicketQr;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Booking a boat online — docs/TRANSPORT_PLAN.md, T2. Search by from, to and
@@ -133,10 +132,29 @@ class BoatController extends Controller
         return view('transport.tickets', [
             'booking' => $booking,
             'linked' => $booking->linked,
-            'qr' => $tickets->mapWithKeys(fn ($ticket) => [$ticket->id => $this->qr($ticket->token)]),
+            'qr' => $tickets->mapWithKeys(fn ($ticket) => [$ticket->id => TicketQr::png($ticket->token)]),
             'transfer' => $this->transfer($booking),
             'canSendSlip' => self::takesMoney($booking) && $slips->canTake($booking->currency) && ! $slips->waiting($booking),
             'slipWaiting' => $slips->waiting($booking),
+        ]);
+    }
+
+    /**
+     * The tickets as a PDF, while the booking holds seats — follow-ups plan,
+     * item 7. Found by the same random key as the page, and recorded in the
+     * audit trail like a manifest: it carries every passenger's name.
+     */
+    public function pdf(Request $request, string $key, BoatTicketPdf $tickets): Response
+    {
+        $booking = BoatBooking::query()->where('tickets_key', $key)->firstOrFail();
+        abort_unless($booking->holdsSeats(), 404);
+
+        $pdf = $tickets->pdf($booking)->output();
+        $tickets->audit($booking, $request->user());
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.BoatTicketPdf::filename($booking).'"',
         ]);
     }
 
@@ -211,21 +229,5 @@ class BoatController extends Controller
     {
         return Island::query()->whereIn('id', $ids->unique())->orderBy('name')->get()
             ->mapWithKeys(fn (Island $island): array => [$island->id => $island->name])->all();
-    }
-
-    /**
-     * A link to the crew's boarding page, so any phone's camera opens it.
-     * The token alone opens nothing: the page needs a signed-in crew member.
-     */
-    private function qr(string $token): string
-    {
-        return (string) (new QRCode(new QROptions([
-            'outputType' => QROutputInterface::GDIMAGE_PNG,
-            'outputBase64' => true,
-            'eccLevel' => EccLevel::M,
-            'scale' => 6,
-            'addQuietzone' => true,
-            'imageTransparent' => false,
-        ])))->render(BoatScanRedirect::urlFor($token));
     }
 }

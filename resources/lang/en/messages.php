@@ -1123,6 +1123,7 @@ return [
     'More passengers' => 'More passengers',
     'Update' => 'Update',
     // Follow-ups, item 1: the customer's transfer slip.
+    'Download tickets (PDF)' => 'Download tickets (PDF)',
     'Coming back?' => 'Coming back?',
     'No, one way' => 'No, one way',
     'The same passengers, on a boat back to :island. Both are held together, or neither.' => 'The same passengers, on a boat back to :island. Both are held together, or neither.',
