@@ -26,7 +26,9 @@ use Modules\Transport\Filament\Pages\BoatScan;
 use Modules\Transport\Filament\Resources\BoatBookings\BoatBookingResource;
 use Modules\Transport\Filament\Resources\BoatRoutes\BoatRouteResource;
 use Modules\Transport\Filament\Resources\OperatorStatements\OperatorStatementResource;
+use Modules\Transport\Filament\Resources\OperatorTeam\OperatorTeamResource;
 use Modules\Transport\Filament\Resources\Sailings\SailingResource;
+use Modules\Transport\Filament\Resources\TransportRequests\TransportRequestResource;
 use Modules\Transport\Filament\Resources\Vessels\VesselResource;
 
 /**
@@ -50,6 +52,8 @@ class OperatorPanelProvider extends PanelProvider
         BoatRouteResource::class,
         VesselResource::class,
         OperatorStatementResource::class,
+        TransportRequestResource::class,
+        OperatorTeamResource::class,
     ];
 
     public function panel(Panel $panel): Panel

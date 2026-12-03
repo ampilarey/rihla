@@ -50,6 +50,12 @@ final class OperatorTeam
             }
 
             $membership = OperatorMembership::query()->where('partner_id', $operator->getKey())->where('user_id', $user->getKey())->first() ?? new OperatorMembership;
+
+            // Adding an owner again as crew would demote them: the same rule
+            // as changeRole() (follow-ups plan, item 8a).
+            if ($membership->exists && $membership->role === OperatorMembership::OWNER && $role !== OperatorMembership::OWNER) {
+                $this->keepAnOwner($membership);
+            }
             $membership->forceFill([
                 'partner_id' => $operator->getKey(),
                 'user_id' => $user->getKey(),
@@ -68,8 +74,53 @@ final class OperatorTeam
         return $membership;
     }
 
+    /**
+     * Make a member an owner or crew — follow-ups plan, item 8a. The last
+     * owner cannot be made crew: an operator with no owner has nobody who
+     * can add one back but Rihla.
+     */
+    public function changeRole(OperatorMembership $membership, string $role): void
+    {
+        if (! array_key_exists($role, OperatorMembership::ROLES)) {
+            throw new DeskRefusal('Choose owner or crew.');
+        }
+
+        DB::transaction(function () use ($membership, $role): void {
+            if ($membership->role === OperatorMembership::OWNER && $role !== OperatorMembership::OWNER) {
+                $this->keepAnOwner($membership);
+            }
+
+            $membership->forceFill(['role' => $role])->save();
+        });
+    }
+
+    /** Take someone off the team. Never the last owner. */
     public function remove(OperatorMembership $membership): void
     {
-        $membership->delete();
+        DB::transaction(function () use ($membership): void {
+            if ($membership->role === OperatorMembership::OWNER) {
+                $this->keepAnOwner($membership);
+            }
+
+            $membership->delete();
+        });
+    }
+
+    /**
+     * Refuse when this owner is the operator's only one. The operator's
+     * owner rows are locked first, so two owners demoting each other at
+     * once cannot both succeed and leave none.
+     */
+    private function keepAnOwner(OperatorMembership $membership): void
+    {
+        $owners = OperatorMembership::query()
+            ->where('partner_id', $membership->partner_id)
+            ->where('role', OperatorMembership::OWNER)
+            ->lockForUpdate()
+            ->pluck('id');
+
+        if ($owners->reject(fn (int $id): bool => $id === (int) $membership->getKey())->isEmpty()) {
+            throw new DeskRefusal('An operator always keeps an owner. Make somebody else an owner first.');
+        }
     }
 }
