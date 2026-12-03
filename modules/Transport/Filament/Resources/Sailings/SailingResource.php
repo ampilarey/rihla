@@ -154,6 +154,8 @@ class SailingResource extends Resource
             ->schema([
                 TextInput::make('contact_name')->label('Booked by')->required()->maxLength(120),
                 TextInput::make('contact_phone')->label('Phone')->tel()->required()->maxLength(30),
+                TextInput::make('contact_email')->label('E-mail')->email()->maxLength(190)
+                    ->helperText('Notices about this booking are e-mailed to it as well.'),
                 Repeater::make('passengers')
                     ->schema([
                         TextInput::make('full_name')->label('Passenger')->required()->maxLength(120),
@@ -166,7 +168,7 @@ class SailingResource extends Resource
             ])
             ->action(function (Sailing $record, array $data): void {
                 try {
-                    $booking = app(TransportDesk::class)->book($record, array_values($data['passengers'] ?? []), (string) $data['contact_name'], (string) $data['contact_phone'], null, auth()->user());
+                    $booking = app(TransportDesk::class)->book($record, array_values($data['passengers'] ?? []), (string) $data['contact_name'], (string) $data['contact_phone'], null, auth()->user(), contactEmail: $data['contact_email'] ?? null);
                     Notification::make()->success()->title('Booked: '.$booking->reference)->body($booking->seats.' seats, '.$booking->total().'.')->send();
                 } catch (DeskRefusal $refusal) {
                     Notification::make()->danger()->title($refusal->getMessage())->send();

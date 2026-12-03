@@ -1124,4 +1124,6 @@ return [
     'Update' => 'Update',
     // Follow-ups, item 1: the customer's transfer slip.
     'We have your slip. We will confirm once the money is in.' => 'We have your slip. We will confirm once the money is in.',
+    // Follow-ups, item 2.
+    'We e-mail you if anything changes, as well as messaging your phone.' => 'We e-mail you if anything changes, as well as messaging your phone.',
 ];
