@@ -55,6 +55,22 @@
             </details>
         @endif
 
+        {{-- A return trip is a second ordinary booking made with this one (follow-ups plan, item 6). Only offered when a boat back exists. --}}
+        @if($returns->isNotEmpty())
+            <div>
+                <label for="boat-return" class="mb-1 block text-lg font-bold text-ink">{{ __('messages.Coming back?') }}</label>
+                <select id="boat-return" name="return_sailing_id" class="w-full rounded-lg border border-gray-500 bg-white px-3 py-2 text-ink">
+                    <option value="">{{ __('messages.No, one way') }}</option>
+                    @foreach($returns as $back)
+                        <option value="{{ $back->getKey() }}" @selected((string) old('return_sailing_id') === (string) $back->getKey())>
+                            {{ $back->departs_at->isoFormat('ddd D MMM, HH:mm') }} · {{ $back->vessel->name }} · {{ trans_choice('messages.:count seat left|:count seats left', $back->seatsLeft(), ['count' => $back->seatsLeft()]) }}
+                        </option>
+                    @endforeach
+                </select>
+                <p dir="auto" class="mt-1 text-sm text-ink-muted">{{ __('messages.The same passengers, on a boat back to :island. Both are held together, or neither.', ['island' => $sailing->route->origin->name]) }}</p>
+            </div>
+        @endif
+
         <h2 dir="auto" class="pt-2 text-lg font-bold text-ink">{{ __('messages.Your details') }}</h2>
         <div class="grid gap-4 sm:grid-cols-2">
             <div>

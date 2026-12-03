@@ -74,6 +74,17 @@ class BoatBooking extends Model implements NoticeSubject, TakesPayments
         return $this->belongsTo(Customer::class);
     }
 
+    /**
+     * The other leg of a return trip (follow-ups plan, item 6), booked in
+     * the same breath; each leg points at the other.
+     *
+     * @return BelongsTo<BoatBooking, $this>
+     */
+    public function linked(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'linked_booking_id');
+    }
+
     /** @return HasMany<BoatTicket, $this> */
     public function tickets(): HasMany
     {

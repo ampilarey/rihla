@@ -59,11 +59,15 @@ class BoatController extends Controller
         ]);
     }
 
-    public function book(Sailing $sailing): View
+    public function book(Sailing $sailing, TransportDesk $desk): View
     {
         abort_unless($this->sells($sailing), 404);
 
-        return view('transport.book', ['sailing' => $sailing->load(['route.origin', 'route.destination', 'vessel'])]);
+        return view('transport.book', [
+            'sailing' => $sailing->load(['route.origin', 'route.destination', 'vessel']),
+            // Follow-ups plan, item 6: the same operator's boats back, within 30 days.
+            'returns' => $desk->returnsFor($sailing),
+        ]);
     }
 
     public function store(Request $request, Sailing $sailing, TransportDesk $desk, Notifier $notifier): RedirectResponse
@@ -82,6 +86,7 @@ class BoatController extends Controller
             'passengers' => ['required', 'array', 'min:1', 'max:10'],
             'passengers.*.full_name' => ['nullable', 'string', 'max:120'],
             'passengers.*.is_child' => ['nullable', 'boolean'],
+            'return_sailing_id' => ['nullable', 'integer'],
         ]);
 
         $passengers = array_values(array_map(
@@ -89,28 +94,46 @@ class BoatController extends Controller
             $data['passengers'],
         ));
 
-        try {
-            $booking = $desk->book($sailing, $passengers, $data['contact_name'], $data['contact_phone'],
-                heldUntil: $this->heldUntil($sailing), contactEmail: $data['contact_email'] ?? null);
-        } catch (DeskRefusal $refusal) {
-            return back()->withInput()->withErrors(['passengers' => $refusal->getMessage()]);
+        $return = filled($data['return_sailing_id'] ?? null)
+            ? Sailing::query()->find((int) $data['return_sailing_id'])
+            : null;
+
+        if (filled($data['return_sailing_id'] ?? null) && ($return === null || ! $this->sells($return))) {
+            return back()->withInput()->withErrors(['return_sailing_id' => __('messages.That return sailing is no longer on sale.')]);
         }
 
-        $notifier->tell('transport.book', '⛴ New boat booking '.$booking->reference.': '
-            .$booking->seats.' on '.$sailing->route->label().', '.$sailing->departs_at->format('D j M H:i')
-            .'. '.$booking->contact_name.', '.$booking->contact_phone.'.');
+        try {
+            $bookings = $return === null
+                ? [$desk->book($sailing, $passengers, $data['contact_name'], $data['contact_phone'],
+                    heldUntil: $this->heldUntil($sailing), contactEmail: $data['contact_email'] ?? null)]
+                : $desk->bookReturn($sailing, $return, $passengers, $data['contact_name'], $data['contact_phone'],
+                    heldUntil: $this->heldUntil($sailing), contactEmail: $data['contact_email'] ?? null);
+        } catch (DeskRefusal $refusal) {
+            return back()->withInput()->withErrors([$return === null ? 'passengers' : 'return_sailing_id' => $refusal->getMessage()]);
+        }
 
-        return redirect()->to(self::ticketUrl($booking));
+        foreach ($bookings as $booking) {
+            $leg = $booking->sailing()->firstOrFail();
+            $notifier->tell('transport.book', '⛴ New boat booking '.$booking->reference.': '
+                .$booking->seats.' on '.$leg->route->label().', '.$leg->departs_at->format('D j M H:i')
+                .'. '.$booking->contact_name.', '.$booking->contact_phone.'.'
+                .($booking->linked_booking_id !== null ? ' Return trip with '.BoatBooking::query()->whereKey($booking->linked_booking_id)->value('reference').'.' : ''));
+        }
+
+        return redirect()->to(self::ticketUrl($bookings[0]));
     }
 
     public function tickets(string $key, CustomerSlip $slips): View
     {
         $booking = BoatBooking::query()->where('tickets_key', $key)->firstOrFail();
-        $booking->load(['sailing.route.origin', 'sailing.route.destination', 'sailing.vessel', 'tickets']);
+        $booking->load(['sailing.route.origin', 'sailing.route.destination', 'sailing.vessel', 'tickets',
+            'linked.sailing.route.origin', 'linked.sailing.route.destination', 'linked.sailing.vessel', 'linked.tickets']);
+        $tickets = $booking->tickets->concat($booking->linked->tickets ?? []);
 
         return view('transport.tickets', [
             'booking' => $booking,
-            'qr' => $booking->tickets->mapWithKeys(fn ($ticket) => [$ticket->id => $this->qr($ticket->token)]),
+            'linked' => $booking->linked,
+            'qr' => $tickets->mapWithKeys(fn ($ticket) => [$ticket->id => $this->qr($ticket->token)]),
             'transfer' => $this->transfer($booking),
             'canSendSlip' => self::takesMoney($booking) && $slips->canTake($booking->currency) && ! $slips->waiting($booking),
             'slipWaiting' => $slips->waiting($booking),
