@@ -78,6 +78,7 @@ class BoatController extends Controller
         $data = $request->validate([
             'contact_name' => ['required', 'string', 'max:120'],
             'contact_phone' => ['required', 'string', 'max:30'],
+            'contact_email' => ['nullable', 'email', 'max:190'],
             'passengers' => ['required', 'array', 'min:1', 'max:10'],
             'passengers.*.full_name' => ['nullable', 'string', 'max:120'],
             'passengers.*.is_child' => ['nullable', 'boolean'],
@@ -90,7 +91,7 @@ class BoatController extends Controller
 
         try {
             $booking = $desk->book($sailing, $passengers, $data['contact_name'], $data['contact_phone'],
-                heldUntil: $this->heldUntil($sailing));
+                heldUntil: $this->heldUntil($sailing), contactEmail: $data['contact_email'] ?? null);
         } catch (DeskRefusal $refusal) {
             return back()->withInput()->withErrors(['passengers' => $refusal->getMessage()]);
         }

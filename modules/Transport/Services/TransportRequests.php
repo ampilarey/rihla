@@ -22,7 +22,7 @@ use Modules\Transport\Models\TransportRequestEvent;
 final class TransportRequests
 {
     /**
-     * @param  array{kind: string, origin_island_id: int, destination_island_id: int, wanted_on: string, contact_name: string, contact_phone: string, passengers?: int|null, cargo_description?: string|null, cargo_weight_kg?: int|null, notes?: string|null}  $data
+     * @param  array{kind: string, origin_island_id: int, destination_island_id: int, wanted_on: string, contact_name: string, contact_phone: string, contact_email?: string|null, passengers?: int|null, cargo_description?: string|null, cargo_weight_kg?: int|null, notes?: string|null}  $data
      */
     public function submit(array $data, ?Customer $customer = null): TransportRequest
     {
@@ -56,6 +56,7 @@ final class TransportRequests
                 'wanted_on' => $data['wanted_on'],
                 'contact_name' => trim($data['contact_name']),
                 'contact_phone' => trim($data['contact_phone']),
+                'contact_email' => TransportDesk::email($data['contact_email'] ?? null),
                 'passengers' => $data['kind'] === TransportRequest::CHARTER ? (int) $data['passengers'] : null,
                 'cargo_description' => $data['kind'] === TransportRequest::CARGO ? trim((string) $data['cargo_description']) : null,
                 'cargo_weight_kg' => $data['kind'] === TransportRequest::CARGO ? ($data['cargo_weight_kg'] ?? null) : null,

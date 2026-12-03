@@ -162,11 +162,11 @@ final class Anonymisation
         // Transport (docs/TRANSPORT_PLAN.md): the booker's name and phone,
         // and each passenger's name. The ticket token opens nothing by
         // itself and is kept.
-        'boat_bookings' => ['contact_name' => 'name', 'contact_phone' => 'phone'],
+        'boat_bookings' => ['contact_name' => 'name', 'contact_phone' => 'phone', 'contact_email' => 'email'],
         'boat_tickets' => ['full_name' => 'name'],
         // Cargo and charter requests (T4): who asked, what they are sending,
         // and anything they or staff wrote about it.
-        'transport_requests' => ['contact_name' => 'name', 'contact_phone' => 'phone', 'cargo_description' => 'text', 'notes' => 'text', 'quote_note' => 'text', 'cancelled_reason' => 'text'],
+        'transport_requests' => ['contact_name' => 'name', 'contact_phone' => 'phone', 'contact_email' => 'email', 'cargo_description' => 'text', 'notes' => 'text', 'quote_note' => 'text', 'cancelled_reason' => 'text'],
         'transport_request_events' => ['note' => 'text'],
         // Trips we were asked to plan (travel agency A1).
         'travel_requests' => ['contact_name' => 'name', 'contact_phone' => 'phone', 'contact_email' => 'email', 'notes' => 'text', 'cancelled_reason' => 'text'],

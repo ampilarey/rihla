@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int $paid_minor
  * @property int $total_minor
  * @property string $currency
+ * @property string|null $contact_email
  */
 class BoatBooking extends Model implements NoticeSubject, TakesPayments
 {
@@ -123,7 +124,8 @@ class BoatBooking extends Model implements NoticeSubject, TakesPayments
 
     public function noticeEmail(): ?string
     {
-        return $this->customer?->email;
+        // The address typed on the form first: it is the one given for this.
+        return $this->contact_email ?? $this->customer?->email;
     }
 
     public function noticePhone(): ?string

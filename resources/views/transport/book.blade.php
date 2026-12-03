@@ -67,6 +67,12 @@
                 <input id="boat-contact-phone" name="contact_phone" type="tel" required maxlength="30" autocomplete="tel" dir="ltr"
                        value="{{ old('contact_phone') }}" class="w-full rounded-lg border border-gray-500 px-3 py-2 text-ink">
             </div>
+            <div class="sm:col-span-2">
+                <label for="boat-contact-email" class="mb-1 block text-sm font-medium text-ink">{{ __('messages.Email (optional)') }}</label>
+                <input id="boat-contact-email" name="contact_email" type="email" maxlength="190" autocomplete="email" dir="ltr"
+                       value="{{ old('contact_email') }}" class="w-full rounded-lg border border-gray-500 px-3 py-2 text-ink">
+                <p dir="auto" class="mt-1 text-sm text-ink-muted">{{ __('messages.We e-mail you if anything changes, as well as messaging your phone.') }}</p>
+            </div>
         </div>
 
         {{-- A field no human sees. --}}

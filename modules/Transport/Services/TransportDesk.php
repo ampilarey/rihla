@@ -35,8 +35,9 @@ final class TransportDesk
      * Hold seats for these passengers on this sailing.
      *
      * @param  list<array{full_name: string, is_child?: bool}>  $passengers
+     * @param  string|null  $contactEmail  where notices are e-mailed when there is no customer (follow-ups, item 2)
      */
-    public function book(Sailing $sailing, array $passengers, string $contactName, string $contactPhone, ?Customer $customer = null, ?User $by = null, ?CarbonInterface $heldUntil = null): BoatBooking
+    public function book(Sailing $sailing, array $passengers, string $contactName, string $contactPhone, ?Customer $customer = null, ?User $by = null, ?CarbonInterface $heldUntil = null, ?string $contactEmail = null): BoatBooking
     {
         $passengers = array_values(array_filter($passengers, fn (array $p): bool => trim($p['full_name']) !== ''));
 
@@ -44,7 +45,9 @@ final class TransportDesk
             throw new DeskRefusal('Name at least one passenger.');
         }
 
-        return DB::transaction(function () use ($sailing, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil): BoatBooking {
+        $contactEmail = self::email($contactEmail);
+
+        return DB::transaction(function () use ($sailing, $passengers, $contactName, $contactPhone, $customer, $by, $heldUntil, $contactEmail): BoatBooking {
             $locked = $this->lock($sailing);
 
             if (! $locked->isOnSale()) {
@@ -72,6 +75,7 @@ final class TransportDesk
                 'tickets_key' => Str::random(40),
                 'contact_name' => trim($contactName),
                 'contact_phone' => trim($contactPhone),
+                'contact_email' => $contactEmail,
                 'seats' => $seats,
                 'currency' => $route->currency,
                 'total_minor' => $total,
@@ -307,6 +311,14 @@ final class TransportDesk
         }
 
         $sailing->forceFill(['status' => Sailing::DEPARTED])->save();
+    }
+
+    /** Lower-cased and trimmed; null when blank. */
+    public static function email(?string $given): ?string
+    {
+        $given = mb_strtolower(trim((string) $given));
+
+        return $given === '' ? null : $given;
     }
 
     private function lock(Sailing $sailing): Sailing

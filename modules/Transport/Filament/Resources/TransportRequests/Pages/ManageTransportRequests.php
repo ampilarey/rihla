@@ -44,6 +44,8 @@ class ManageTransportRequests extends ManageRecords
                         ->visible(fn (Get $get): bool => $get('kind') === TransportRequest::CHARTER)->required(fn (Get $get): bool => $get('kind') === TransportRequest::CHARTER),
                     TextInput::make('contact_name')->label('Their name')->required()->maxLength(120),
                     TextInput::make('contact_phone')->label('Their phone')->tel()->required()->maxLength(30),
+                    TextInput::make('contact_email')->label('Their e-mail')->email()->maxLength(190)
+                        ->helperText('Notices about this request are e-mailed to it as well.'),
                     Textarea::make('notes')->rows(2)->maxLength(2000),
                 ])
                 ->action(function (array $data): void {
@@ -55,6 +57,7 @@ class ManageTransportRequests extends ManageRecords
                             'wanted_on' => (string) $data['wanted_on'],
                             'contact_name' => (string) $data['contact_name'],
                             'contact_phone' => (string) $data['contact_phone'],
+                            'contact_email' => $data['contact_email'] ?? null,
                             'passengers' => isset($data['passengers']) ? (int) $data['passengers'] : null,
                             'cargo_description' => $data['cargo_description'] ?? null,
                             'cargo_weight_kg' => isset($data['cargo_weight_kg']) ? (int) $data['cargo_weight_kg'] : null,

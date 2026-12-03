@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $wanted_on
  * @property string $contact_name
  * @property string $contact_phone
+ * @property string|null $contact_email
  * @property string $currency
  * @property int|null $quote_minor
  * @property int $paid_minor
@@ -194,7 +195,8 @@ class TransportRequest extends Model implements NoticeSubject, TakesPayments
 
     public function noticeEmail(): ?string
     {
-        return $this->customer?->email;
+        // The address typed on the form first: it is the one given for this.
+        return $this->contact_email ?? $this->customer?->email;
     }
 
     public function noticePhone(): ?string
