@@ -3,10 +3,12 @@
 namespace Modules\Transport\Services;
 
 use App\Exceptions\DeskRefusal;
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Notice;
 use App\Models\Partner;
 use App\Models\User;
+use App\Support\AuditContext;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -155,5 +157,47 @@ final class TransportRequests
 
         $request->forceFill(['status' => TransportRequest::CANCELLED, 'cancelled_reason' => $reason])->save();
         TransportRequestEvent::record($request, TransportRequest::CANCELLED, $by, $reason);
+    }
+
+    /**
+     * Hand an unpaid request to an outside boat operator, or back to Rihla
+     * — follow-ups plan, item 8b. Their owner then quotes and moves it on
+     * in their own panel; the customer still pays Rihla, as for seats sold
+     * online. Written to the audit trail rather than as a request event,
+     * because the asker's page lists every event and this one is not news
+     * to them.
+     */
+    public function assign(TransportRequest $request, Partner $operator, ?User $by): void
+    {
+        if ($operator->kind !== Partner::KIND_OPERATOR && ! $operator->is(Partner::rihla())) {
+            throw new DeskRefusal('Choose an outside boat operator, or Rihla.');
+        }
+
+        if (! in_array($request->status, TransportRequest::OPEN, true)) {
+            throw new DeskRefusal('Only a request that is not yet paid can be handed to an operator.');
+        }
+
+        $from = $request->partner_id;
+
+        if ((int) $from === (int) $operator->getKey()) {
+            return;
+        }
+
+        $request->forceFill(['partner_id' => $operator->getKey()])->save();
+
+        AuditLog::create([
+            'user_id' => $by?->getKey(),
+            'user_name' => $by?->name,
+            'user_email' => $by?->email,
+            'event' => AuditLog::UPDATED,
+            'channel' => AuditContext::channel(),
+            'auditable_type' => $request->getMorphClass(),
+            'auditable_id' => $request->getKey(),
+            'old_values' => ['partner_id' => $from],
+            'new_values' => ['partner_id' => $operator->getKey()],
+            'ip_address' => request()->ip(),
+            'user_agent' => substr((string) request()->userAgent(), 0, 255) ?: null,
+            'url' => request()->fullUrl(),
+        ]);
     }
 }

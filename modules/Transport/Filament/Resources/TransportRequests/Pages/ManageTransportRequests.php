@@ -15,6 +15,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Modules\Transport\Filament\Resources\TransportRequests\TransportRequestResource;
 use Modules\Transport\Models\TransportRequest;
 use Modules\Transport\Services\TransportRequests;
+use Modules\Transport\Support\OperatorContext;
 
 class ManageTransportRequests extends ManageRecords
 {
@@ -28,7 +29,8 @@ class ManageTransportRequests extends ManageRecords
             Action::make('new')
                 ->label('New request')
                 ->icon('heroicon-o-plus')
-                ->visible(fn (): bool => auth()->user()?->can('transport.book') === true)
+                // Rihla's counter: a request made here is Rihla's, so an operator's panel has no such button.
+                ->visible(fn (): bool => ! OperatorContext::inPanel() && auth()->user()?->can('transport.book') === true)
                 ->schema([
                     Select::make('kind')->options(TransportRequest::KINDS)->required()->default(TransportRequest::CARGO)->live()->native(false),
                     Select::make('origin_island_id')->label('From')->required()->searchable()

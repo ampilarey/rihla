@@ -63,7 +63,9 @@ class ManageOperatorStatements extends ManageRecords
                 ->label('Give access')
                 ->icon('heroicon-o-user-plus')
                 ->color('gray')
-                ->visible(fn (): bool => auth()->user()?->can('transport.manage') === true && self::outsideOperators() !== [])
+                // Rihla's staff make an operator's first owner here; inside the
+                // operator's panel the Team page does this (follow-ups, item 8a).
+                ->visible(fn (): bool => ! OperatorContext::inPanel() && auth()->user()?->can('transport.manage') === true && self::outsideOperators() !== [])
                 ->modalDescription('They can sign in at /operator. Somebody new is e-mailed a link to set their password.')
                 ->schema([
                     Select::make('partner_id')->label('Operator')->options(fn (): array => self::outsideOperators())->required()
