@@ -387,6 +387,9 @@ final class Anonymisation
         // money between businesses, as host_memberships and host_statements.
         'operator_memberships',
         'operator_statements',
+        // What Rihla transferred against those statements (follow-ups,
+        // item 4): an amount, a date and a bank reference, as `payouts`.
+        'operator_payouts',
         // The visa list (A3): countries, types, fees — nobody's data.
         'visa_products',
         'quiz_options',
