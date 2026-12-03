@@ -1,5 +1,7 @@
 # Follow-ups to Transport and the travel agency
 
+**Status: all nine items built, December 2026** — PRs #235–#243, one per item. Merges reach test.rihla.mv only; production is updated by hand.
+
 **Asked for by the owner, December 2026** ("Write a plan so opus can build and
 u can check after that"). Nine gaps left by the Transport (T1–T5) and travel
 agency (A1–A3) builds. This file is written for a builder who has **not** seen
@@ -64,6 +66,8 @@ each model is what then changes the status. Keep that rule.
 
 ## Item 1 — Customers upload their transfer slip
 
+**Done — PR #235, merged.**
+
 **Why:** the tickets, cargo and trip pages show the bank details and nothing
 else; staff match transfers by hand.
 
@@ -103,6 +107,8 @@ the three controllers share one implementation; the throttle is on all three.
 
 ## Item 2 — An e-mail address on the boat and cargo forms
 
+**Done — PR #236, merged.**
+
 **Why:** neither form asks for one, so `notices:email` never reaches people
 who book online (`noticeEmail()` only has the customer's, and they have none).
 
@@ -132,6 +138,8 @@ cancellation to it; `data:anonymise`/`data:forget` scrub it.
 compiles and passes (search for them); the column is in SCRUB for both tables.
 
 ## Item 3 — Refunds owed when a sailing is cancelled
+
+**Done — PR #237, merged.**
 
 **Why:** `TransportDesk::cancelSailing()` and `cancel()` cancel bookings and
 free the seats, but a booking that had money on it keeps `paid_minor` and
@@ -171,6 +179,8 @@ permission is the existing one, not `transport.book`.
 
 ## Item 4 — Mark an operator statement as paid
 
+**Done — PR #238, merged.**
+
 **Why:** `operator_statements` says what Rihla owes an operator and there is
 nowhere to record that it was paid. Hosts have this (`Payout`, `Payouts`).
 
@@ -207,6 +217,8 @@ in `Anonymisation::KEEP`.
 
 ## Item 5 — A reminder the day before a sailing
 
+**Done — PR #239, merged.**
+
 **Build**
 - `Notice::SAILING_SOON` (label "Sailing tomorrow"), in `KINDS` and in `ONCE`
   (it must never be raised twice for a booking), **not** in
@@ -223,6 +235,8 @@ in `Anonymisation::KEEP`.
 bookings, nor a cancelled sailing, nor one leaving in 2 hours or 3 days.
 
 ## Item 6 — Return trips
+
+**Done — PR #240, merged.**
 
 **Scope, deliberately small:** two ordinary bookings made together, shown
 together. No return fare, no discount, no new pricing.
@@ -253,6 +267,8 @@ return leaves `seats_taken` unchanged on the outbound.
 
 ## Item 7 — A printable PDF ticket
 
+**Done — PR #241, merged.**
+
 **Build**
 - Route `boats/tickets/{key}/pdf` in the transport group; a button on the
   tickets page, shown only while the booking holds seats.
@@ -271,6 +287,8 @@ for a cancelled one and for a wrong key; the audit row; `BrandColourTest`
 still passes.
 
 ## Item 8 — Operator panel: a Team page, and cargo requests
+
+**Done — PR #242, merged.**
 
 **8a. Team.** A Filament page `modules/Transport/Filament/Pages/OperatorTeam`
 (or a resource on `OperatorMembership`) in the operator panel only: the
@@ -300,6 +318,8 @@ quote and advance but has no record-payment action.
 (use a role that holds permission rows, per AGENTS.md).
 
 ## Item 9 — Boats and Travel on the homepage
+
+**Done — PR #243 (this PR).**
 
 `resources/views/home.blade.php` lists only `Services::staysCatalogue()`.
 Add a card each for Boats and Travel, shown unless that service is off, with

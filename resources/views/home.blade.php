@@ -14,7 +14,12 @@
     8.1/8.2) — so this never links to a page nobody can reach yet.
 --}}
 @php($staysHomeItem = collect(\App\Support\Services::staysCatalogue())->reject(fn ($meta, $key) => \App\Support\Services::isOff($key))->map(fn ($meta) => ['route' => $meta['route'], 'label' => $meta['label']])->first())
-@php($whatWeDoGrid = $staysHomeItem ? 'max-w-3xl sm:grid-cols-2' : 'max-w-sm')
+{{-- Boats and Travel (follow-ups plan, item 9): a card each unless the service is off, tagged while it is coming soon. --}}
+@php($moreHomeItems = collect([
+    'transport' => ['icon' => '⛴️', 'title' => __('messages.Boats'), 'text' => __('messages.Speedboats and ferries between the islands, and cargo or charters on request.')],
+    'travel' => ['icon' => '✈️', 'title' => __('messages.Travel'), 'text' => __('messages.Flights, hotels and visas for trips abroad, planned for you.')],
+])->reject(fn ($card, $key) => \App\Support\Services::isOff($key)))
+@php($whatWeDoGrid = ($staysHomeItem || $moreHomeItems->isNotEmpty()) ? 'max-w-3xl sm:grid-cols-2' : 'max-w-sm')
 <section class="section-y bg-white">
     <div class="container mx-auto px-4">
         <h2 class="section-title text-center">{{ __('messages.What we do') }}</h2>
@@ -31,6 +36,17 @@
                     <p class="mt-2 text-brand-body" dir="auto">{{ __('messages.Guesthouses, island holidays and rooms in Malé.') }}</p>
                 </a>
             @endif
+
+            @foreach ($moreHomeItems as $key => $card)
+                <a href="{{ route(\App\Support\Services::catalogue()[$key]['route']) }}" class="card block text-center transition-shadow hover:shadow-lg">
+                    <div class="mb-4 text-4xl" aria-hidden="true">{{ $card['icon'] }}</div>
+                    <h3 class="text-xl font-bold text-ink" dir="auto">{{ $card['title'] }}</h3>
+                    @if (\App\Support\Services::isComingSoon($key))
+                        <span dir="auto" class="mt-2 inline-flex w-fit rounded-full bg-cream-deep px-3 py-1 text-xs font-medium text-ink">{{ __('messages.Coming soon') }}</span>
+                    @endif
+                    <p class="mt-2 text-brand-body" dir="auto">{{ $card['text'] }}</p>
+                </a>
+            @endforeach
 
             {{-- "List your property" — §16 Phase 15. Smaller than the two
                  above, and only while a door that sells listings is open.
