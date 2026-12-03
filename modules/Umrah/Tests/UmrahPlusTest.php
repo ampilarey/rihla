@@ -159,7 +159,9 @@ class UmrahPlusTest extends TestCase
                 'type' => Package::UMRAH_PLUS,
                 'extension_destination' => 'Istanbul, Türkiye',
                 'extension_nights' => 3,
-                'extension_details' => ['en' => 'Bosphorus tour, breakfast included.'],
+                // One textarea, so the browser sends a string; spatie stores it
+                // in the current locale. Filament 5.12 refuses an array here.
+                'extension_details' => 'Bosphorus tour, breakfast included.',
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -169,6 +171,7 @@ class UmrahPlusTest extends TestCase
         $this->assertSame(Package::UMRAH_PLUS, $package->type);
         $this->assertSame('Istanbul, Türkiye', $package->extension_destination);
         $this->assertSame(3, $package->extension_nights);
+        $this->assertSame('Bosphorus tour, breakfast included.', $package->getTranslation('extension_details', 'en'));
         $this->assertTrue($package->hasExtension());
     }
 }

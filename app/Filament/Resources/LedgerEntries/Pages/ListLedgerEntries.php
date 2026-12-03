@@ -26,13 +26,13 @@ class ListLedgerEntries extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            $this->recordAction(LedgerEntry::INCOME, 'Record income', 'heroicon-o-arrow-down-tray', 'success'),
-            $this->recordAction(LedgerEntry::EXPENSE, 'Record spending', 'heroicon-o-arrow-up-tray', 'danger'),
+            $this->entryAction(LedgerEntry::INCOME, 'Record income', 'heroicon-o-arrow-down-tray', 'success'),
+            $this->entryAction(LedgerEntry::EXPENSE, 'Record spending', 'heroicon-o-arrow-up-tray', 'danger'),
             $this->transferAction(),
         ];
     }
 
-    private function recordAction(string $kind, string $label, string $icon, string $color): Action
+    private function entryAction(string $kind, string $label, string $icon, string $color): Action
     {
         return Action::make($kind)
             ->label($label)

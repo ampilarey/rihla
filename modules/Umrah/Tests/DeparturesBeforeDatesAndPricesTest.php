@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Support\Access;
 use App\Support\DepartureReadiness;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use Livewire\Livewire;
@@ -20,6 +21,7 @@ use Modules\Umrah\Filament\Pages\Forecast;
 use Modules\Umrah\Filament\Pages\Lists;
 use Modules\Umrah\Filament\Pages\Profitability;
 use Modules\Umrah\Filament\Resources\Bookings\BookingResource;
+use Modules\Umrah\Filament\Resources\Bookings\Pages\CreateBooking;
 use Modules\Umrah\Filament\Resources\Packages\PackageResource;
 use Modules\Umrah\Filament\Resources\Packages\Pages\EditPackage;
 use Modules\Umrah\Filament\Resources\Packages\RelationManagers\DeparturesRelationManager;
@@ -193,6 +195,12 @@ class DeparturesBeforeDatesAndPricesTest extends TestCase
         $this->assertSame([$dated->id, $departure->id], DailySummary::upcoming()->pluck('id')->all(), 'Undated after dated.');
 
         $this->actingAs(User::factory()->create()->assignRole(Access::SUPER_ADMIN));
-        $this->get(BookingResource::getUrl('create'))->assertOk()->assertSee(DepartureOptions::label($departure->load('package')));
+        $this->get(BookingResource::getUrl('create'))->assertOk();
+
+        // Filament 5.12 no longer prints a closure's options into the page; the
+        // select fetches them when it opens. So ask the field what it offers.
+        $label = DepartureOptions::label($departure->load('package'));
+        Livewire::test(CreateBooking::class)->assertFormFieldExists('departure_id',
+            fn (Select $field): bool => str_starts_with((string) ($field->getOptions()[$departure->id] ?? ''), $label));
     }
 }
