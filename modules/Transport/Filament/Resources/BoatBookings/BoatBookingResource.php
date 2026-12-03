@@ -5,11 +5,16 @@ namespace Modules\Transport\Filament\Resources\BoatBookings;
 use App\Exceptions\DeskRefusal;
 use App\Filament\Actions\RecordPayment;
 use App\Filament\Concerns\AuthorizesThroughCanMethods;
+use App\Models\Payment;
+use App\Services\Payments\Ledger;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,6 +68,28 @@ class BoatBookingResource extends Resource
 
     protected static ?int $navigationSort = 0;
 
+    /** Cancelled bookings Rihla still holds money for, in this panel's scope. */
+    public static function getNavigationBadge(): ?string
+    {
+        if (! static::canViewAny()) {
+            return null;
+        }
+
+        $owed = BoatBooking::whereRefundOwed(static::getEloquentQuery())->count();
+
+        return $owed > 0 ? (string) $owed : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Refund owed';
+    }
+
     public static function canViewAny(): bool
     {
         return auth()->user()?->can('transport.viewAny') === true;
@@ -98,7 +125,11 @@ class BoatBookingResource extends Resource
                     ->state(fn (BoatBooking $record): string => $record->tickets->pluck('full_name')->join(', '))->wrap(),
                 TextColumn::make('total_minor')->label('Total')->alignEnd()
                     ->state(fn (BoatBooking $record): string => (string) $record->total())
-                    ->description(fn (BoatBooking $record): ?string => $record->paid_minor > 0 ? 'Owed '.$record->owed() : null),
+                    ->description(fn (BoatBooking $record): ?string => match (true) {
+                        $record->refundOwed()->minor > 0 => 'Refund owed '.$record->refundOwed(),
+                        $record->holdsSeats() && $record->paid_minor > 0 => 'Owed '.$record->owed(),
+                        default => null,
+                    }),
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (string $state): string => BoatBooking::STATUSES[$state] ?? $state)
                     ->color(fn (string $state): string => match ($state) {
@@ -108,7 +139,11 @@ class BoatBookingResource extends Resource
                     }),
             ])
             ->defaultSort('id', 'desc')
-            ->filters([SelectFilter::make('status')->options(BoatBooking::STATUSES)])
+            ->filters([
+                SelectFilter::make('status')->options(BoatBooking::STATUSES),
+                Filter::make('refund_owed')->label('Refund owed')->toggle()
+                    ->query(fn (Builder $query): Builder => BoatBooking::whereRefundOwed($query)),
+            ])
             ->recordActions([
                 RecordPayment::action(fn (Model $record): bool => $record instanceof BoatBooking && $record->holdsSeats() && $record->owed()->minor > 0),
                 Action::make('confirm')
@@ -126,8 +161,52 @@ class BoatBookingResource extends Resource
                     ->requiresConfirmation()
                     ->modalDescription('The seats go back on sale.')
                     ->action(fn (BoatBooking $record) => self::attempt(fn () => app(TransportDesk::class)->cancel($record), 'Cancelled')),
+                self::refundAction(),
             ])
             ->emptyStateHeading('No boat bookings yet');
+    }
+
+    /**
+     * Give back what a cancelled booking paid: a refund through the Ledger
+     * against each received payment, for whatever of it is left. The Ledger
+     * re-derives `paid_minor`, so the booking leaves "Refund owed" by itself
+     * and stays cancelled. The permission is the payments screen's own; an
+     * operator never holds Rihla's money, so their panel has no such button.
+     */
+    private static function refundAction(): Action
+    {
+        return Action::make('refund')
+            ->label('Refund')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->visible(fn (BoatBooking $record): bool => $record->refundOwed()->minor > 0
+                && ! OperatorContext::inPanel()
+                && auth()->user()?->can('payment.refund') === true)
+            ->schema([Textarea::make('reason')->label('Why')->required()->rows(2)->default('Sailing cancelled')])
+            ->modalDescription(fn (BoatBooking $record): string => 'Records a refund of '.$record->refundOwed().' against the payments received. Pay it back the way it came in.')
+            ->action(function (BoatBooking $record, array $data): void {
+                $ledger = app(Ledger::class);
+
+                try {
+                    $record->payments()
+                        ->where('status', Payment::SUCCEEDED)
+                        ->whereNull('refund_of_id')
+                        ->get()
+                        ->each(function (Payment $payment) use ($ledger, $data): void {
+                            $left = $payment->amount_minor + (int) $payment->refunds()->where('status', Payment::SUCCEEDED)->sum('amount_minor');
+
+                            if ($left > 0) {
+                                $ledger->refund($payment, Money::ofMinor($left, $payment->currency), (string) $data['reason']);
+                            }
+                        });
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->danger()->title('Not refunded')->body($e->getMessage())->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title('Refund recorded')->send();
+            });
     }
 
     private static function attempt(callable $change, string $done): void

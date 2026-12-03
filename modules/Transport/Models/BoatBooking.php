@@ -5,12 +5,15 @@ namespace Modules\Transport\Models;
 use App\Models\Concerns\HasNotices;
 use App\Models\Contracts\NoticeSubject;
 use App\Models\Customer;
+use App\Models\Payment;
 use App\Services\Payments\TakesPayments;
 use App\Support\Money;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -77,6 +80,12 @@ class BoatBooking extends Model implements NoticeSubject, TakesPayments
         return $this->hasMany(BoatTicket::class);
     }
 
+    /** @return MorphMany<Payment, $this> */
+    public function payments(): MorphMany
+    {
+        return $this->morphMany(Payment::class, 'payable')->orderByDesc('id');
+    }
+
     public function paymentCurrency(): string
     {
         return $this->currency;
@@ -105,6 +114,38 @@ class BoatBooking extends Model implements NoticeSubject, TakesPayments
     public function owed(): Money
     {
         return Money::ofMinor(max(0, $this->total_minor - $this->paid_minor), $this->currency);
+    }
+
+    /**
+     * Cancelled with money still on it: Rihla owes it back (follow-ups plan,
+     * item 3). Derived, not stored — a refund through the Ledger brings
+     * `paid_minor` to 0 and the booking leaves this list by itself.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeRefundOwed(Builder $query): Builder
+    {
+        return self::whereRefundOwed($query);
+    }
+
+    /**
+     * The same rule for a query that only knows it holds a Model — a
+     * Filament resource's — where the scope cannot be named.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    public static function whereRefundOwed(Builder $query): Builder
+    {
+        return $query->where('status', self::CANCELLED)->where('paid_minor', '>', 0);
+    }
+
+    public function refundOwed(): Money
+    {
+        return Money::ofMinor($this->status === self::CANCELLED ? max(0, $this->paid_minor) : 0, $this->currency);
     }
 
     public function holdsSeats(): bool

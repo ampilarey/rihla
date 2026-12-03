@@ -235,7 +235,9 @@ final class TransportDesk
                 $booking,
                 Notice::SAILING_CANCELLED,
                 'Your boat '.$label.' on '.$when.' is cancelled',
-                $reason."\n\nBooking ".$booking->reference.'. Reply here and we will move you to another sailing or refund what you paid.',
+                $reason."\n\nBooking ".$booking->reference.'. '.($booking->paid_minor > 0
+                    ? 'You paid '.$booking->refundOwed()->format().'. Reply here and we will move you to another sailing or refund it.'
+                    : 'Reply here and we will move you to another sailing or refund what you paid.'),
             );
         });
 
