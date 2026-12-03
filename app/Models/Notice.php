@@ -104,7 +104,7 @@ class Notice extends Model
         self::VISA_ISSUED, self::PERMIT_ISSUED, self::DEPARTURE_SOON,
         self::STAY_CONFIRMED, self::DEPOSIT_DUE, self::BALANCE_DUE, self::CHECK_IN_SOON,
         self::STAY_REQUESTED, self::REVIEW_REQUESTED,
-        self::SAILING_CANCELLED, self::TRANSPORT_QUOTED, self::TRAVEL_QUOTED, self::TRAVEL_ISSUED, self::TRAVEL_VISA_DECIDED,
+        self::SAILING_CANCELLED, self::SAILING_SOON, self::TRANSPORT_QUOTED, self::TRAVEL_QUOTED, self::TRAVEL_ISSUED, self::TRAVEL_VISA_DECIDED,
     ];
 
     /**
@@ -124,6 +124,14 @@ class Notice extends Model
     public const SAILING_CANCELLED = 'sailing_cancelled';
 
     /**
+     * A confirmed boat booking sails tomorrow — follow-ups plan, item 5.
+     * Raised once by `transport:remind`, with the route, the time, the boat
+     * and the tickets link. Nothing is owed, so it is not in
+     * NEEDS_THEM_TO_ACT.
+     */
+    public const SAILING_SOON = 'sailing_soon';
+
+    /**
      * A cargo or charter request has a price — docs/TRANSPORT_PLAN.md
      * (T4). Staff send it by WhatsApp; the asker's status page shows it too.
      */
@@ -141,7 +149,7 @@ class Notice extends Model
     /** A visa for another country was approved or refused (A3). */
     public const TRAVEL_VISA_DECIDED = 'travel_visa_decided';
 
-    public const ONCE = [self::STAY_REQUESTED, self::REVIEW_REQUESTED, self::SAILING_CANCELLED];
+    public const ONCE = [self::STAY_REQUESTED, self::REVIEW_REQUESTED, self::SAILING_CANCELLED, self::SAILING_SOON];
 
     /**
      * The ones a customer must act on, as opposed to be pleased about.
@@ -394,6 +402,7 @@ class Notice extends Model
             self::STAY_REQUESTED => 'Stay requested',
             self::REVIEW_REQUESTED => 'Ask for a review',
             self::SAILING_CANCELLED => 'Sailing cancelled',
+            self::SAILING_SOON => 'Sailing tomorrow',
             self::TRANSPORT_QUOTED => 'Cargo or charter quoted',
             self::TRAVEL_QUOTED => 'Trip options ready',
             self::TRAVEL_ISSUED => 'Trip documents ready',
